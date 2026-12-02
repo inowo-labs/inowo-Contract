@@ -87,7 +87,7 @@ All writes — creating events, sponsoring, buying tickets — are signed by the
 - **Ticket tier** — a named price level (e.g. General, VIP) with a price and supply cap.
 - **Ticket** — an ownership record linking a buyer's address to an event and tier, with the price paid and redeemed / refunded flags.
 - **Sponsorship** — a contribution recorded against the sponsor's address.
-- **BudgetLine** — a planned disbursement: recipient, amount, purpose, and how much of it has been released so far.
+- **BudgetLine** — a planned disbursement: recipient, amount, purpose, and how much of it has been released so far. `remove_budget_line` zeroes `amount` rather than deleting the entry, so its ID is never reused — `amount == 0` from `get_budget_line` means the line was removed.
 - **Payout** — a release from escrow: recipient, amount, the budget line it was released against, memo, timestamp, and an optional receipt hash + URI once the organizer attaches proof of spend.
 - **OrganizerStats** — per organizer: events created/ended/cancelled, and total USDC raised/released/refunded across every event they've run.
 

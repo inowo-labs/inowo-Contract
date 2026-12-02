@@ -1419,6 +1419,9 @@ impl InowoContract {
         Ok(load_u32(&env, &DataKey::PayoutCounter(event_id)))
     }
 
+    /// A removed line (see `remove_budget_line`) still returns `Ok` here,
+    /// zeroed rather than gone — its ID is never reused — so `amount == 0`
+    /// is how a caller tells a removed line from a live one.
     pub fn get_budget_line(env: Env, event_id: u32, line_id: u32) -> Result<BudgetLine, Error> {
         require_event_exists(&env, event_id)?;
         env.storage()
