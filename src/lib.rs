@@ -175,6 +175,9 @@ pub enum Error {
     /// This budget line would push the event's total published budget past
     /// its funding goal — a budget sponsors can never fully fund.
     BudgetExceedsGoal = 32,
+    /// `update_tier` was called on a tier that already has a sale — a
+    /// buyer who paid under the old terms should never have them change.
+    TierLocked = 33,
 }
 
 // ─── Contract events ──────────────────────────────────────────────────────────
@@ -224,6 +227,14 @@ pub struct TicketTransferred {
     pub from: Address,
     pub to: Address,
     pub ticket_id: u32,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TierUpdated {
+    #[topic]
+    pub event_id: u32,
+    pub tier_index: u32,
 }
 
 #[contractevent]
@@ -695,6 +706,55 @@ impl InowoContract {
         .publish(&env);
 
         Ok(ticket_id)
+    }
+
+    /// Organizer corrects a tier's name, price, or supply cap before anyone
+    /// has bought a ticket in it. Only while the event is `Active` and that
+    /// tier has no sale yet — a buyer who already paid under the old terms
+    /// should never have them change underneath them.
+    pub fn update_tier(
+        env: Env,
+        organizer: Address,
+        event_id: u32,
+        tier_index: u32,
+        name: String,
+        price: i128,
+        supply_cap: u32,
+    ) -> Result<(), Error> {
+        organizer.require_auth();
+
+        let event = load_event(&env, event_id)?;
+        if event.organizer != organizer {
+            return Err(Error::NotOrganizer);
+        }
+        if event.status != EventStatus::Active {
+            return Err(Error::EventNotActive);
+        }
+        if price <= 0 {
+            return Err(Error::InvalidTierPrice);
+        }
+        if supply_cap == 0 {
+            return Err(Error::InvalidSupplyCap);
+        }
+
+        let mut tiers = load_tiers(&env, event_id)?;
+        let mut tier = tiers.get(tier_index).ok_or(Error::InvalidTier)?;
+        if tier.tickets_sold > 0 {
+            return Err(Error::TierLocked);
+        }
+
+        tier.name = name;
+        tier.price = price;
+        tier.supply_cap = supply_cap;
+        tiers.set(tier_index, tier);
+        save(&env, &DataKey::Tiers(event_id), &tiers);
+
+        TierUpdated {
+            event_id,
+            tier_index,
+        }
+        .publish(&env);
+        Ok(())
     }
 
     /// The current owner hands a ticket to another address, e.g. when they can

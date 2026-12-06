@@ -178,6 +178,7 @@ Never hand-edit `bindings/src/index.ts`; CI regenerates it and fails if the comm
 | `create_event` | `organizer: Address, name: String, description: String, venue: String, date_unix: u64, funding_goal: i128, funding_deadline: u64, tiers: Vec<TierInput>` | `u32` (event ID) | Creates an event with one or more ticket tiers; `funding_deadline` must be in the future and on or before `date_unix` |
 | `sponsor_event` | `sponsor: Address, event_id: u32, amount: i128` | — | Contributes USDC to an event's escrow |
 | `buy_ticket` | `buyer: Address, event_id: u32, tier_index: u32` | `u32` (ticket ID) | Buys a ticket, paying the tier price in USDC |
+| `update_tier` | `organizer: Address, event_id: u32, tier_index: u32, name: String, price: i128, supply_cap: u32` | — | Corrects a tier's name, price, or supply cap; only while `Active` and before that tier's first sale |
 | `transfer_ticket` | `from: Address, event_id: u32, ticket_id: u32, to: Address` | — | Current owner hands an unused ticket to another address (active events only); refunds follow the ticket |
 | `redeem_ticket` | `organizer: Address, event_id: u32, ticket_id: u32` | — | Checks in a ticket at the door |
 | `end_event` | `organizer: Address, event_id: u32` | — | Closes an event (`Active` → `Ended`); blocks further sales and sponsorships |
@@ -225,6 +226,7 @@ Every state change publishes a contract event, so indexers can follow an event's
 | `event_created` | `event_id`, `organizer` | `funding_goal`, `date_unix` | `create_event` |
 | `sponsored` | `event_id`, `sponsor` | `amount` | `sponsor_event` |
 | `ticket_purchased` | `event_id`, `buyer` | `ticket_id`, `tier_index`, `price` | `buy_ticket` |
+| `tier_updated` | `event_id` | `tier_index` | `update_tier` |
 | `ticket_transferred` | `event_id`, `from` | `to`, `ticket_id` | `transfer_ticket` |
 | `ticket_redeemed` | `event_id` | `ticket_id` | `redeem_ticket` |
 | `event_ended` | `event_id` | `balance` | `end_event` |
@@ -289,6 +291,7 @@ Every function that can fail returns a typed error. On-chain, clients receive it
 | 30 | `BudgetLineNotFound` | No budget line exists with the given ID for the event |
 | 31 | `BudgetLineExceeded` | The release would push the line's total past its budgeted amount |
 | 32 | `BudgetExceedsGoal` | This budget line would push the event's total published budget past its funding goal |
+| 33 | `TierLocked` | `update_tier` was called on a tier that already has a sale |
 
 ## Contributing
 
