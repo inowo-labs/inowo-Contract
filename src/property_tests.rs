@@ -4,6 +4,13 @@
 //! against a fresh contract, while a plain-Rust model tracks what *should*
 //! have happened. After every step the contract and token balances must agree
 //! with the model exactly, and failed calls must leave state untouched.
+//!
+//! Scope: only functions that move money or gate who can move it are modeled
+//! as `Op`s here. `transfer_ticket`, `update_tier`, `add_budget_line`, and
+//! `remove_budget_line` move nothing — each generated event gets one fixed
+//! budget line sized to its goal (see `Op::Create`) instead of modeling the
+//! budget as something that changes over a run. That's deliberate, not an
+//! oversight: those functions get their own unit tests in `test.rs`.
 
 extern crate std;
 
