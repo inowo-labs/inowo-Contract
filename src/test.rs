@@ -1024,6 +1024,60 @@ fn test_sponsor_event_emits_sponsored() {
 }
 
 #[test]
+fn test_sponsor_event_rejects_exceeding_funding_goal() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (_, token_admin, _, client) = setup(&env);
+    let organizer = Address::generate(&env);
+    let sponsor = Address::generate(&env);
+    // create_test_event's funding goal is 500_000_000.
+    token_admin.mint(&sponsor, &500_000_001_i128);
+    let event_id = create_test_event(&env, &client, &organizer);
+
+    let result = client.try_sponsor_event(&sponsor, &event_id, &500_000_001_i128);
+    assert_eq!(result.err(), Some(Ok(Error::FundingGoalExceeded)));
+}
+
+#[test]
+fn test_sponsor_event_allows_exactly_the_funding_goal_but_not_a_cent_more() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (_, token_admin, _, client) = setup(&env);
+    let organizer = Address::generate(&env);
+    let sponsor = Address::generate(&env);
+    token_admin.mint(&sponsor, &500_000_001_i128);
+    let event_id = create_test_event(&env, &client, &organizer);
+
+    client.sponsor_event(&sponsor, &event_id, &500_000_000_i128);
+    assert_eq!(client.get_balance(&event_id), 500_000_000);
+
+    let result = client.try_sponsor_event(&sponsor, &event_id, &1_i128);
+    assert_eq!(result.err(), Some(Ok(Error::FundingGoalExceeded)));
+}
+
+#[test]
+fn test_buy_ticket_rejects_exceeding_funding_goal() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (_, token_admin, _, client) = setup(&env);
+    let organizer = Address::generate(&env);
+    let sponsor = Address::generate(&env);
+    let buyer = Address::generate(&env);
+    // create_test_event's funding goal is 500_000_000; sponsor right up to
+    // it, so the tier's own price (10_000_000) is what pushes it over.
+    token_admin.mint(&sponsor, &500_000_000_i128);
+    token_admin.mint(&buyer, &10_000_000_i128);
+    let event_id = create_test_event(&env, &client, &organizer);
+    client.sponsor_event(&sponsor, &event_id, &500_000_000_i128);
+
+    let result = client.try_buy_ticket(&buyer, &event_id, &0);
+    assert_eq!(result.err(), Some(Ok(Error::FundingGoalExceeded)));
+}
+
+#[test]
 fn test_buy_ticket_emits_ticket_purchased() {
     let env = Env::default();
     env.mock_all_auths();
@@ -1511,10 +1565,11 @@ fn ended_event_with_funds_without_budget(
     organizer: &Address,
 ) -> u32 {
     let sponsor = Address::generate(env);
-    token_admin.mint(&sponsor, &600_000_000_i128);
+    // create_test_event's funding goal is 500_000_000; stay within it.
+    token_admin.mint(&sponsor, &400_000_000_i128);
 
     let event_id = create_test_event(env, client, organizer);
-    client.sponsor_event(&sponsor, &event_id, &600_000_000_i128);
+    client.sponsor_event(&sponsor, &event_id, &400_000_000_i128);
     client.end_event(organizer, &event_id);
     event_id
 }
@@ -3021,7 +3076,8 @@ fn test_release_funds_exceeding_line_budget_fails() {
     let organizer = Address::generate(&env);
     let sponsor = Address::generate(&env);
     let crew = Address::generate(&env);
-    token_admin.mint(&sponsor, &600_000_000_i128);
+    // create_test_event's funding goal is 500_000_000; stay within it.
+    token_admin.mint(&sponsor, &400_000_000_i128);
     let event_id = create_test_event(&env, &client, &organizer);
     client.add_budget_line(
         &organizer,
@@ -3030,7 +3086,7 @@ fn test_release_funds_exceeding_line_budget_fails() {
         &200_000_000_i128,
         &String::from_str(&env, "Sound crew"),
     );
-    client.sponsor_event(&sponsor, &event_id, &600_000_000_i128);
+    client.sponsor_event(&sponsor, &event_id, &400_000_000_i128);
     client.end_event(&organizer, &event_id);
 
     // The event's escrow can cover it, but the line's own budget can't.
@@ -3048,7 +3104,8 @@ fn test_release_funds_allows_partial_releases_across_several_calls() {
     let organizer = Address::generate(&env);
     let sponsor = Address::generate(&env);
     let crew = Address::generate(&env);
-    token_admin.mint(&sponsor, &600_000_000_i128);
+    // create_test_event's funding goal is 500_000_000; stay within it.
+    token_admin.mint(&sponsor, &400_000_000_i128);
     let event_id = create_test_event(&env, &client, &organizer);
     client.add_budget_line(
         &organizer,
@@ -3057,7 +3114,7 @@ fn test_release_funds_allows_partial_releases_across_several_calls() {
         &300_000_000_i128,
         &String::from_str(&env, "Sound crew"),
     );
-    client.sponsor_event(&sponsor, &event_id, &600_000_000_i128);
+    client.sponsor_event(&sponsor, &event_id, &400_000_000_i128);
     client.end_event(&organizer, &event_id);
 
     client.release_funds(&organizer, &event_id, &0, &100_000_000_i128);

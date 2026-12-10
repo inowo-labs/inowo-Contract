@@ -176,8 +176,8 @@ Never hand-edit `bindings/src/index.ts`; CI regenerates it and fails if the comm
 |----------|------------|---------|-------------|
 | `__constructor` | `token: Address` | — | Runs once at deployment; records the USDC token contract address |
 | `create_event` | `organizer: Address, name: String, description: String, venue: String, date_unix: u64, funding_goal: i128, funding_deadline: u64, tiers: Vec<TierInput>` | `u32` (event ID) | Creates an event with one or more ticket tiers; `funding_deadline` must be in the future and on or before `date_unix` |
-| `sponsor_event` | `sponsor: Address, event_id: u32, amount: i128` | — | Contributes USDC to an event's escrow |
-| `buy_ticket` | `buyer: Address, event_id: u32, tier_index: u32` | `u32` (ticket ID) | Buys a ticket, paying the tier price in USDC |
+| `sponsor_event` | `sponsor: Address, event_id: u32, amount: i128` | — | Contributes USDC to an event's escrow; never past the funding goal |
+| `buy_ticket` | `buyer: Address, event_id: u32, tier_index: u32` | `u32` (ticket ID) | Buys a ticket, paying the tier price in USDC; never past the funding goal |
 | `update_tier` | `organizer: Address, event_id: u32, tier_index: u32, name: String, price: i128, supply_cap: u32` | — | Corrects a tier's name, price, or supply cap; only while `Active` and before that tier's first sale |
 | `transfer_ticket` | `from: Address, event_id: u32, ticket_id: u32, to: Address` | — | Current owner hands an unused ticket to another address (active events only); refunds follow the ticket |
 | `redeem_ticket` | `organizer: Address, event_id: u32, ticket_id: u32` | — | Checks in a ticket at the door |
@@ -292,6 +292,7 @@ Every function that can fail returns a typed error. On-chain, clients receive it
 | 31 | `BudgetLineExceeded` | The release would push the line's total past its budgeted amount |
 | 32 | `BudgetExceedsGoal` | This budget line would push the event's total published budget past its funding goal |
 | 33 | `TierLocked` | `update_tier` was called on a tier that already has a sale |
+| 34 | `FundingGoalExceeded` | A sponsorship or ticket sale would push the event's balance past its funding goal |
 
 ## Contributing
 

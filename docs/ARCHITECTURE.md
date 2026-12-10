@@ -42,8 +42,8 @@ The two money-out paths are deliberately exclusive: **funds can only be released
 
 | Direction | Function | Amount | Bookkeeping |
 |---|---|---|---|
-| in | `sponsor_event` | caller's choice, > 0 | `balance += amount`, sponsor's running total `+= amount` |
-| in | `buy_ticket` | the tier's price | `balance += price`, ticket records `price_paid` |
+| in | `sponsor_event` | caller's choice, > 0, never past the funding goal | `balance += amount`, sponsor's running total `+= amount` |
+| in | `buy_ticket` | the tier's price, never past the funding goal | `balance += price`, ticket records `price_paid` |
 | out | `release_funds` | organizer's choice, > 0, ≤ `balance`, and ≤ the budget line's remaining amount | `balance -= amount`, payout recorded, the line's `released` `+= amount` |
 | out | `refund_ticket` | the ticket's `price_paid` | `balance -= price_paid`, ticket marked `refunded` |
 | out | `refund_sponsorship` | the sponsor's running total | `balance -= total`, running total reset to 0 |

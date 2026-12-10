@@ -178,6 +178,9 @@ pub enum Error {
     /// `update_tier` was called on a tier that already has a sale — a
     /// buyer who paid under the old terms should never have them change.
     TierLocked = 33,
+    /// A sponsorship or ticket sale would push the event's balance past its
+    /// funding goal — the goal is also the ceiling, not just a target.
+    FundingGoalExceeded = 34,
 }
 
 // ─── Contract events ──────────────────────────────────────────────────────────
@@ -658,6 +661,9 @@ impl InowoContract {
         }
 
         let price = tier.price;
+        if event.balance + price > event.funding_goal {
+            return Err(Error::FundingGoalExceeded);
+        }
         TokenClient::new(&env, &load_token(&env)?).transfer(
             &buyer,
             env.current_contract_address(),
@@ -852,6 +858,9 @@ impl InowoContract {
         let mut event = load_event(&env, event_id)?;
         if event.status != EventStatus::Active {
             return Err(Error::EventNotActive);
+        }
+        if event.balance + amount > event.funding_goal {
+            return Err(Error::FundingGoalExceeded);
         }
 
         TokenClient::new(&env, &load_token(&env)?).transfer(
