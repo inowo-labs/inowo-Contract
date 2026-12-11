@@ -181,6 +181,10 @@ pub enum Error {
     /// A sponsorship or ticket sale would push the event's balance past its
     /// funding goal — the goal is also the ceiling, not just a target.
     FundingGoalExceeded = 34,
+    /// `update_event_details` was called after the event's first
+    /// sponsorship or ticket sale — a sponsor who already funded the event
+    /// described this way should never have that description change.
+    EventDetailsLocked = 35,
 }
 
 // ─── Contract events ──────────────────────────────────────────────────────────
@@ -238,6 +242,13 @@ pub struct TierUpdated {
     #[topic]
     pub event_id: u32,
     pub tier_index: u32,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EventDetailsUpdated {
+    #[topic]
+    pub event_id: u32,
 }
 
 #[contractevent]
@@ -760,6 +771,40 @@ impl InowoContract {
             tier_index,
         }
         .publish(&env);
+        Ok(())
+    }
+
+    /// Organizer corrects an event's name, description, or venue before
+    /// anyone has sponsored it or bought a ticket. Only while `Active` and
+    /// before the first contribution — a sponsor who already funded the
+    /// event described this way should never have that description change.
+    pub fn update_event_details(
+        env: Env,
+        organizer: Address,
+        event_id: u32,
+        name: String,
+        description: String,
+        venue: String,
+    ) -> Result<(), Error> {
+        organizer.require_auth();
+
+        let mut event = load_event(&env, event_id)?;
+        if event.organizer != organizer {
+            return Err(Error::NotOrganizer);
+        }
+        if event.status != EventStatus::Active {
+            return Err(Error::EventNotActive);
+        }
+        if event.balance > 0 {
+            return Err(Error::EventDetailsLocked);
+        }
+
+        event.name = name;
+        event.description = description;
+        event.venue = venue;
+        save(&env, &DataKey::Event(event_id), &event);
+
+        EventDetailsUpdated { event_id }.publish(&env);
         Ok(())
     }
 

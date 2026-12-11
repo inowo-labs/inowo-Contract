@@ -701,6 +701,94 @@ fn test_update_tier_rejects_on_ended_event() {
 }
 
 #[test]
+fn test_update_event_details_corrects_name_description_and_venue() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (_, _, _, client) = setup(&env);
+    let organizer = Address::generate(&env);
+    let event_id = create_test_event(&env, &client, &organizer);
+
+    client.update_event_details(
+        &organizer,
+        &event_id,
+        &String::from_str(&env, "Stellar Summit (fixed)"),
+        &String::from_str(&env, "Corrected description"),
+        &String::from_str(&env, "Austin"),
+    );
+
+    let event = client.get_event(&event_id);
+    assert_eq!(event.name, String::from_str(&env, "Stellar Summit (fixed)"));
+    assert_eq!(
+        event.description,
+        String::from_str(&env, "Corrected description")
+    );
+    assert_eq!(event.venue, String::from_str(&env, "Austin"));
+}
+
+#[test]
+fn test_update_event_details_rejects_non_organizer() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (_, _, _, client) = setup(&env);
+    let organizer = Address::generate(&env);
+    let stranger = Address::generate(&env);
+    let event_id = create_test_event(&env, &client, &organizer);
+
+    let result = client.try_update_event_details(
+        &stranger,
+        &event_id,
+        &String::from_str(&env, "Hijacked"),
+        &String::from_str(&env, "Hijacked"),
+        &String::from_str(&env, "Hijacked"),
+    );
+    assert_eq!(result.err(), Some(Ok(Error::NotOrganizer)));
+}
+
+#[test]
+fn test_update_event_details_rejects_once_sponsored() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (_, token_admin, _, client) = setup(&env);
+    let organizer = Address::generate(&env);
+    let sponsor = Address::generate(&env);
+    token_admin.mint(&sponsor, &10_000_000_i128);
+    let event_id = create_test_event(&env, &client, &organizer);
+    client.sponsor_event(&sponsor, &event_id, &10_000_000_i128);
+
+    let result = client.try_update_event_details(
+        &organizer,
+        &event_id,
+        &String::from_str(&env, "Too late"),
+        &String::from_str(&env, "Too late"),
+        &String::from_str(&env, "Too late"),
+    );
+    assert_eq!(result.err(), Some(Ok(Error::EventDetailsLocked)));
+}
+
+#[test]
+fn test_update_event_details_rejects_on_ended_event() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (_, _, _, client) = setup(&env);
+    let organizer = Address::generate(&env);
+    let event_id = create_test_event(&env, &client, &organizer);
+    client.end_event(&organizer, &event_id);
+
+    let result = client.try_update_event_details(
+        &organizer,
+        &event_id,
+        &String::from_str(&env, "Too late"),
+        &String::from_str(&env, "Too late"),
+        &String::from_str(&env, "Too late"),
+    );
+    assert_eq!(result.err(), Some(Ok(Error::EventNotActive)));
+}
+
+#[test]
 fn test_zero_supply_cap_tier_rejected() {
     let env = Env::default();
     env.mock_all_auths();
