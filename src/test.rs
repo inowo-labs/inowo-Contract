@@ -5079,3 +5079,114 @@ fn test_tickets_by_owner_agree_past_single_page() {
     }
     assert_eq!(seen.len(), 55);
 }
+/// Issue #153: three budget lines summing exactly to the funding goal,
+/// funded exactly to goal, must drain the escrow to exactly zero — with
+/// no rounding or accounting residue left behind.
+#[test]
+fn test_event_fully_drained_to_exact_zero_across_multiple_budget_lines() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (token_addr, token_admin, contract_id, client) = setup(&env);
+    let organizer = Address::generate(&env);
+    let sponsor = Address::generate(&env);
+    let crew_a = Address::generate(&env);
+    let crew_b = Address::generate(&env);
+    let crew_c = Address::generate(&env);
+
+    token_admin.mint(&sponsor, &600_000_000_i128);
+
+    let event_id = client.create_event(
+        &organizer,
+        &String::from_str(&env, "Stellar Summit"),
+        &String::from_str(&env, "The biggest Stellar dev conference"),
+        &String::from_str(&env, "San Francisco"),
+        &1_750_000_000_u64,
+        &600_000_000_i128,
+        &1_700_000_000_u64,
+        &default_tiers(&env),
+    );
+
+    // Three budget lines summing exactly to the goal:
+    // 250m + 200m + 150m = 600m.
+    client.add_budget_line(
+        &organizer,
+        &event_id,
+        &crew_a,
+        &250_000_000_i128,
+        &String::from_str(&env, "Venue hire"),
+    );
+    client.add_budget_line(
+        &organizer,
+        &event_id,
+        &crew_b,
+        &200_000_000_i128,
+        &String::from_str(&env, "Sound crew"),
+    );
+    client.add_budget_line(
+        &organizer,
+        &event_id,
+        &crew_c,
+        &150_000_000_i128,
+        &String::from_str(&env, "Catering"),
+    );
+
+    // Fund the event exactly to its goal.
+    client.sponsor_event(&sponsor, &event_id, &600_000_000_i128);
+    assert_eq!(client.get_remaining_funding_goal(&event_id), 0);
+    assert_eq!(client.get_balance(&event_id), 600_000_000_i128);
+
+    client.end_event(&organizer, &event_id);
+
+    // Release every line in full.
+    client.release_funds(&organizer, &event_id, &0, &250_000_000_i128);
+    client.release_funds(&organizer, &event_id, &1, &200_000_000_i128);
+    client.release_funds(&organizer, &event_id, &2, &150_000_000_i128);
+
+    // Full drainage leaves the escrow at exactly zero.
+    assert_eq!(client.get_balance(&event_id), 0);
+    assert_eq!(client.total_released(&event_id), 600_000_000_i128);
+
+    let token = TokenClient::new(&env, &token_addr);
+    assert_eq!(token.balance(&crew_a), 250_000_000_i128);
+    assert_eq!(token.balance(&crew_b), 200_000_000_i128);
+    assert_eq!(token.balance(&crew_c), 150_000_000_i128);
+    assert_eq!(token.balance(&contract_id), 0);
+}
+
+/// Issue #150: `total_refunded` must equal the exact sum of the ticket
+/// refund and the sponsorship refund claimed on a cancelled event.
+#[test]
+fn test_organizer_stats_total_refunded_equals_exact_sum_of_ticket_and_sponsorship_refunds() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (_, token_admin, _, client) = setup(&env);
+    let organizer = Address::generate(&env);
+    let buyer = Address::generate(&env);
+    let sponsor = Address::generate(&env);
+
+    token_admin.mint(&buyer, &50_000_000_i128);
+    token_admin.mint(&sponsor, &500_000_000_i128);
+
+    let event_id = create_test_event(&env, &client, &organizer);
+    let ticket_id = client.buy_ticket(&buyer, &event_id, &1); // VIP: 50 USDC
+    client.sponsor_event(&sponsor, &event_id, &170_000_000_i128);
+
+    // Nothing has been refunded yet.
+    assert_eq!(client.get_organizer_stats(&organizer).total_refunded, 0);
+
+    client.cancel_event(&organizer, &event_id);
+
+    let ticket_refund = client.refund_ticket(&buyer, &event_id, &ticket_id);
+    let sponsorship_refund = client.refund_sponsorship(&sponsor, &event_id);
+
+    // Each claimant gets back exactly what they put in.
+    assert_eq!(ticket_refund, 50_000_000_i128);
+    assert_eq!(sponsorship_refund, 170_000_000_i128);
+
+    // The organizer's aggregate refund tally is their exact sum.
+    let stats = client.get_organizer_stats(&organizer);
+    assert_eq!(stats.total_refunded, ticket_refund + sponsorship_refund);
+    assert_eq!(stats.total_refunded, 220_000_000_i128);
+}
